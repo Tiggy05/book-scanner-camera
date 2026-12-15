@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Book Scanner — Live Camera</title>
+<title>Book Scanner — Faster Live Camera V2.1</title>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <style>
 :root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#172235;background:#f4f6f9}
@@ -12,7 +12,7 @@
 </head>
 <body>
 <main>
-<header><h1>📚 Live Book Scanner</h1><p>Keep your camera open and aim at a book's ISBN barcode. When recognized, you'll be taken to your private book review page. No photo is uploaded.</p></header>
+<header><h1>📚 Live Book Scanner · V2.1</h1><p>Keep your camera open and aim at a book's ISBN barcode. When recognized, you'll be taken to your private book review page. No photo is uploaded.</p></header>
 <section>
   <div id="status" role="status">Set up your private Google Apps Script link below, then tap Start Camera.</div>
   <div id="reader"></div>
@@ -26,7 +26,7 @@
   <p><small>Paste your existing Google Apps Script deployment URL ending in <b>/exec</b>. This stays in your phone browser's local storage. Only the ISBN is added to the URL when you scan. Never paste your Google Books API key here.</small></p>
   <label for="appUrl">Apps Script Web App /exec URL</label><input id="appUrl" type="url" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"><button id="saveUrl" class="secondary">Save link on this device</button>
   </details></section>
-<p><small>Free, client-side scanner. Scan results are not saved to your spreadsheet until you approve them inside your existing Google-account-protected Apps Script app. This page itself contains no access credentials.</small></p>
+<p><small>V2.1 performance update. Free, client-side scanner. Scan results are not saved to your spreadsheet until you approve them inside your existing Google-account-protected Apps Script app. This page itself contains no access credentials.</small></p>
 </main>
 <script>
 'use strict';
@@ -40,13 +40,63 @@ function isbn13(s){const t=String(s).replace(/[\s-]/g,'');if(!/^97[89]\d{10}$/.t
 function isbn10(s){const t=String(s).replace(/[\s-]/g,'').toUpperCase();if(!/^\d{9}[\dX]$/.test(t))return false;let sum=0;for(let i=0;i<10;i++)sum+=(10-i)*(t[i]==='X'?10:Number(t[i]));return sum%11===0}
 async function stop(){if(scanner&&running){try{await scanner.stop()}catch{}}running=false;$('start').disabled=false;$('stop').disabled=true}
 function go(isbn){const url=stored();if(!validUrl(url)){setStatus('First save your private Apps Script /exec URL below.','error');$('setupDetails').open=true;return}const code=String(isbn).replace(/[\s-]/g,'').toUpperCase();if(!isbn13(code)&&!isbn10(code)){setStatus('Not a valid ISBN-13 or ISBN-10. Try the main barcode.','error');return}detected=true;setStatus('Found '+code+' — opening book review…','good');const target=new URL(url);target.searchParams.set('isbn',code);location.assign(target.toString())}
-async function start(){if(running)return;if(!validUrl(stored())){setStatus('Save your Apps Script /exec URL first.','error');$('setupDetails').open=true;return}if(typeof Html5Qrcode==='undefined'){setStatus('Barcode library failed to load. Check your internet connection.','error');return}if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){setStatus('Live camera unavailable. Open this HTTPS site in Safari or Chrome, not inside another app.','error');return}
-  detected=false;scanner=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13,Html5QrcodeSupportedFormats.EAN_8,Html5QrcodeSupportedFormats.UPC_A],verbose:false});
-  $('start').disabled=true;setStatus('Requesting back-camera access…');
-  try{await scanner.start({facingMode:'environment'},{fps:12,qrbox:(w,h)=>({width:Math.floor(Math.min(w*.92,320)),height:Math.floor(Math.min(h*.48,130))}),aspectRatio:1.7778},async decoded=>{
-    if(detected)return;const code=String(decoded).replace(/[^0-9X]/gi,'');if(isbn13(code)){detected=true;await stop();go(code)}
-  },()=>{});running=true;$('stop').disabled=false;setStatus('Camera is live. Hold the ISBN barcode inside the frame.');}
-  catch(err){$('start').disabled=false;setStatus('Camera could not start: '+String(err)+'\nCheck camera permission, Safari/Chrome and HTTPS.','error')}
+async function start() {
+  if (running) return;
+  if (!validUrl(stored())) {
+    setStatus('Save your Apps Script /exec URL first.','error');
+    $('setupDetails').open = true;
+    return;
+  }
+  if (typeof Html5Qrcode === 'undefined') {
+    setStatus('Barcode library failed to load. Check your internet connection.','error');
+    return;
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    setStatus('Camera unavailable. Open the HTTPS site in Safari or Chrome.','error');
+    return;
+  }
+  detected = false;
+  // EAN-13 is the book ISBN barcode; don't waste frames on EAN-8 or UPC-A.
+  if (!scanner) scanner = new Html5Qrcode('reader', {
+    formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
+    useBarCodeDetectorIfSupported: true,
+    verbose: false
+  });
+  $('start').disabled = true;
+  setStatus('Starting rear camera…');
+  try {
+    await scanner.start(
+      { facingMode: 'environment' },
+      {
+        fps: 15,
+        // The old 320x130 box was too restrictive for long, small ISBN bars.
+        // Maximize the useful capture area within the video frame.
+        qrbox: (w,h) => ({
+          width: Math.max(1, Math.min(480, Math.floor(w * 0.94))),
+          height: Math.max(1, Math.min(185, Math.floor(h * 0.60)))
+        }),
+        aspectRatio: 1.7778,
+        videoConstraints: {
+          facingMode: 'environment',
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      },
+      decoded => {
+        if (detected) return;
+        const code = String(decoded).replace(/[^0-9]/g,'');
+        // A valid checksum is mandatory; false detections won't navigate.
+        if (isbn13(code)) go(code);
+      },
+      () => {}
+    );
+    running = true;
+    $('stop').disabled = false;
+    setStatus('Camera live. Hold the main ISBN barcode steady inside the wide frame.');
+  } catch (err) {
+    $('start').disabled = false;
+    setStatus('Camera could not start: '+String(err)+'\nCheck camera permission, browser and HTTPS.','error');
+  }
 }
 $('start').addEventListener('click',start);$('stop').addEventListener('click',async()=>{await stop();setStatus('Camera stopped.')});
 $('manual').addEventListener('click',()=>go($('isbn').value));$('isbn').addEventListener('keydown',e=>{if(e.key==='Enter')go($('isbn').value)});
