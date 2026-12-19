@@ -3,106 +3,467 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Book Scanner — Faster Live Camera V2.1</title>
-<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<title>Live Book Scanner V2.2</title>
+<script defer src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"
+  integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB" crossorigin="anonymous"></script>
 <style>
-:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#172235;background:#f4f6f9}
-*{box-sizing:border-box}body{margin:0}main{max-width:540px;margin:auto;padding:20px 16px 44px}h1{font-size:25px;margin:0 0 8px}p{line-height:1.45;color:#475569}section{background:white;border:1px solid #e2e8f0;border-radius:16px;padding:17px;margin:16px 0}button{font:inherit;font-weight:650;border:0;border-radius:10px;background:#1855cd;color:white;padding:13px;width:100%;cursor:pointer}button:disabled{background:#94a3b8}button.secondary{background:#e9f0ff;color:#1d4ed8}input{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:16px;margin:6px 0 12px}label{font-weight:600;font-size:14px}#reader{width:100%;overflow:hidden;border-radius:12px;margin:12px 0;background:#101828;min-height:0}#status{white-space:pre-line;border-radius:10px;padding:12px;background:#eaf1ff;color:#174ea6;font-size:14px;margin-top:12px}#status.error{background:#fee2e2;color:#991b1b}#status.good{background:#dcfce7;color:#166534}.row{display:flex;gap:8px}.row>*{flex:1}small{color:#64748b;line-height:1.5;display:block}.hide{display:none}#config{margin-top:20px}details summary{cursor:pointer;font-weight:600}video{width:100%!important;object-fit:cover}
+:root{font:16px/1.45 system-ui,sans-serif;color:#172235;background:#f4f6f9}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0}
+main{max-width:540px;margin:auto;padding:20px 16px 40px}
+h1{font-size:25px;margin:0 0 6px}
+p{margin:8px 0;color:#475569}
+section{margin:16px 0;padding:16px;border:1px solid #e2e8f0;border-radius:16px;background:white}
+button,input,select{font:inherit}
+button{min-height:44px;padding:10px 12px;border:0;border-radius:10px;color:white;background:#1855cd;font-weight:650;cursor:pointer}
+button.secondary{background:#e9f0ff;color:#1d4ed8}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #2073e0;outline-offset:3px}
+input:not([type=range]),select{display:block;width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:9px;margin:4px 0 10px;background:white;color:inherit}
+input[type=range]{width:100%;margin:0;min-height:38px;accent-color:#1855cd}
+label,summary{font-weight:650}
+summary{cursor:pointer}
+small{display:block;color:#526174}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+#status{padding:10px 12px;border-radius:10px;background:#eaf1ff;color:#174ea6}
+#status.error{background:#fee2e2;color:#991b1b}
+#status.good{background:#dcfce7;color:#166534}
+#viewport{position:relative;aspect-ratio:4/3;overflow:hidden;background:#101828;border-radius:12px;margin:12px 0}
+#video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(var(--crop-zoom,1))}
+#guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:92%;height:42%;border:2px solid #f8fafc;border-radius:9px;box-shadow:0 0 0 100vmax rgb(0 0 0 / 35%);pointer-events:none}
+#liveControls{margin-top:12px}
+#zoomHelp,#resolution{margin:2px 0 9px}
+label[for=zoom]{display:flex;justify-content:space-between}
 </style>
 </head>
 <body>
 <main>
-<header><h1>📚 Live Book Scanner · V2.1</h1><p>Keep your camera open and aim at a book's ISBN barcode. When recognized, you'll be taken to your private book review page. No photo is uploaded.</p></header>
-<section>
-  <div id="status" role="status">Set up your private Google Apps Script link below, then tap Start Camera.</div>
-  <div id="reader"></div>
-  <div class="row"><button id="start" type="button">📷 Start Camera</button><button id="stop" class="secondary" type="button" disabled>Stop</button></div>
-  <p><small>Point at the large EAN-13 / ISBN barcode, not the small 5-digit price add-on. Keep the book steady and well lit.</small></p>
-</section>
-<section>
-  <label for="isbn">Manual ISBN fallback</label><input id="isbn" inputmode="numeric" autocomplete="off" placeholder="978..." maxlength="22"><button id="manual">Look up ISBN</button>
-</section>
-<section id="config"><details open id="setupDetails"><summary>One-time setup: private review-app link</summary>
-  <p><small>Paste your existing Google Apps Script deployment URL ending in <b>/exec</b>. This stays in your phone browser's local storage. Only the ISBN is added to the URL when you scan. Never paste your Google Books API key here.</small></p>
-  <label for="appUrl">Apps Script Web App /exec URL</label><input id="appUrl" type="url" spellcheck="false" placeholder="https://script.google.com/macros/s/.../exec"><button id="saveUrl" class="secondary">Save link on this device</button>
-  </details></section>
-<p><small>V2.1 performance update. Free, client-side scanner. Scan results are not saved to your spreadsheet until you approve them inside your existing Google-account-protected Apps Script app. This page itself contains no access credentials.</small></p>
+  <header>
+    <h1>Live Book Scanner <small>Camera V2.2</small></h1>
+  </header>
+  <section aria-label="Barcode camera">
+    <p id="status" role="status">Save your review app link below, then tap Start Camera.</p>
+    <div id="viewport" hidden>
+      <video id="video" autoplay muted playsinline></video>
+      <div id="guide" aria-hidden="true"></div>
+    </div>
+    <div class="row">
+      <button id="start" type="button">Start Camera</button>
+      <button id="stop" type="button" class="secondary" disabled>Stop</button>
+    </div>
+    <div id="liveControls" hidden>
+      <label for="zoom">Zoom <output id="zoomValue" for="zoom">1×</output></label>
+      <input id="zoom" type="range" min="1" max="4" step="0.1" value="1" aria-describedby="zoomHelp">
+      <small id="zoomHelp"></small>
+      <label for="frame">Scan frame</label>
+      <select id="frame">
+        <option value="standard">Standard</option>
+        <option value="small">Small barcode</option>
+        <option value="wide">Wide search</option>
+      </select>
+      <div id="cameraOptions" hidden>
+        <label for="camera">Camera</label>
+        <select id="camera"></select>
+      </div>
+      <small id="resolution"></small>
+    </div>
+    <p><small>Keep the ISBN horizontal and leave white space at both ends. If the bars blur, back up until they look sharp. Use bright, even light and tilt the book slightly if the cover reflects it.</small></p>
+  </section>
+
+  <section aria-label="Manual ISBN">
+    <label for="isbn">Manual ISBN</label>
+    <input id="isbn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="978…">
+    <button id="manual" type="button">Look up ISBN</button>
+  </section>
+
+  <section>
+    <details id="setupDetails" open>
+      <summary>Review app setup</summary>
+      <p><small>Use your existing Apps Script web app link ending in /exec. This browser saves the link on this device.</small></p>
+      <label for="appUrl">Apps Script web app URL</label>
+      <input id="appUrl" type="url" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <button id="saveUrl" type="button">Save link</button>
+    </details>
+  </section>
 </main>
 <script>
 'use strict';
-const $=id=>document.getElementById(id);
-let scanner=null, running=false, detected=false;
-const stored=()=>{try{return localStorage.getItem('bookScannerExecUrl')||''}catch{return ''}};
-const store=url=>{try{localStorage.setItem('bookScannerExecUrl',url);return true}catch{return false}};
-function setStatus(s,type=''){$('status').textContent=s;$('status').className=type;}
-function validUrl(raw){try{const u=new URL(raw.trim());return u.protocol==='https:'&&u.hostname==='script.google.com'&&/^\/macros\/s\/[^/]+\/exec\/?$/.test(u.pathname)}catch{return false}}
-function isbn13(s){const t=String(s).replace(/[\s-]/g,'');if(!/^97[89]\d{10}$/.test(t))return false;let sum=0;for(let i=0;i<12;i++)sum+=Number(t[i])*(i%2?3:1);return(10-sum%10)%10===Number(t[12])}
-function isbn10(s){const t=String(s).replace(/[\s-]/g,'').toUpperCase();if(!/^\d{9}[\dX]$/.test(t))return false;let sum=0;for(let i=0;i<10;i++)sum+=(10-i)*(t[i]==='X'?10:Number(t[i]));return sum%11===0}
-async function stop(){if(scanner&&running){try{await scanner.stop()}catch{}}running=false;$('start').disabled=false;$('stop').disabled=true}
-function go(isbn){const url=stored();if(!validUrl(url)){setStatus('First save your private Apps Script /exec URL below.','error');$('setupDetails').open=true;return}const code=String(isbn).replace(/[\s-]/g,'').toUpperCase();if(!isbn13(code)&&!isbn10(code)){setStatus('Not a valid ISBN-13 or ISBN-10. Try the main barcode.','error');return}detected=true;setStatus('Found '+code+' — opening book review…','good');const target=new URL(url);target.searchParams.set('isbn',code);location.assign(target.toString())}
-async function start() {
-  if (running) return;
-  if (!validUrl(stored())) {
-    setStatus('Save your Apps Script /exec URL first.','error');
-    $('setupDetails').open = true;
+
+const element = id => document.getElementById(id);
+const video = element('video');
+const viewport = element('viewport');
+const guide = element('guide');
+const zoomSlider = element('zoom');
+const frameSelect = element('frame');
+const cameraSelect = element('camera');
+const scanCanvas = document.createElement('canvas');
+const scanContext = scanCanvas.getContext('2d', {willReadFrequently: true});
+const frameSizes = {
+  standard: {width: 0.92, height: 0.42},
+  small: {width: 0.72, height: 0.28},
+  wide: {width: 0.96, height: 0.70}
+};
+const urlKey = 'bookScannerExecUrl';
+const frameKey = 'bookScannerFrameV22';
+const attemptInterval = 95;
+let session = null;
+let navigating = false;
+let decodeReader;
+
+function getSaved(key) {
+  try { return localStorage.getItem(key) || ''; } catch { return ''; }
+}
+
+function remember(key, value) {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
+}
+
+function status(message, kind = '') {
+  element('status').textContent = message;
+  element('status').className = kind;
+}
+
+function reviewUrl(raw) {
+  try {
+    const url = new URL(raw.trim());
+    if (url.origin === 'https://script.google.com' && !url.username && !url.password &&
+        /^\/macros\/s\/[^/]+\/exec\/?$/.test(url.pathname)) return url;
+  } catch {}
+  return null;
+}
+
+function cleanIsbn(value) {
+  return String(value).trim().toUpperCase().replace(/[\s-]/g, '');
+}
+
+function isBookIsbn13(code) {
+  if (!/^97[89]\d{10}$/.test(code)) return false;
+  let total = 0;
+  for (let i = 0; i < code.length; i++) total += Number(code[i]) * (i % 2 ? 3 : 1);
+  return total % 10 === 0;
+}
+
+function isIsbn10(code) {
+  if (!/^\d{9}[\dX]$/.test(code)) return false;
+  let total = 0;
+  for (let i = 0; i < code.length; i++) total += (code[i] === 'X' ? 10 : Number(code[i])) * (10 - i);
+  return total % 11 === 0;
+}
+
+function openReview(value) {
+  if (navigating) return;
+  const url = reviewUrl(getSaved(urlKey));
+  if (!url) {
+    status('Save your Apps Script /exec link first.', 'error');
+    element('setupDetails').open = true;
     return;
   }
-  if (typeof Html5Qrcode === 'undefined') {
-    setStatus('Barcode library failed to load. Check your internet connection.','error');
+  const code = cleanIsbn(value);
+  if (!isBookIsbn13(code) && !isIsbn10(code)) {
+    status('Enter a valid ISBN-13 or ISBN-10, including its last character.', 'error');
+    return;
+  }
+  navigating = true;
+  closeCamera();
+  setControls();
+  url.searchParams.set('isbn', code);
+  status('Found ' + code + ' · opening book review…', 'good');
+  window.location.assign(url.href);
+}
+
+function setControls() {
+  element('start').disabled = navigating || Boolean(session);
+  element('stop').disabled = !session;
+  element('liveControls').hidden = !session?.live;
+  viewport.hidden = !session?.live;
+}
+
+function closeCamera() {
+  const old = session;
+  session = null;
+  if (old) {
+    clearTimeout(old.zoomTimer);
+    cancelAnimationFrame(old.frameRequest);
+    old.stream?.getTracks().forEach(track => track.stop());
+  }
+  video.pause();
+  video.srcObject = null;
+  setControls();
+}
+
+function updateResolution() {
+  if (!session?.live || !video.videoWidth) return;
+  element('resolution').textContent = 'Camera feed ' + video.videoWidth + ' × ' + video.videoHeight;
+}
+
+function setFrame() {
+  const size = frameSizes[frameSelect.value] || frameSizes.standard;
+  guide.style.width = size.width * 100 + '%';
+  guide.style.height = size.height * 100 + '%';
+}
+
+function cameraCropSize(width, height, viewportRatio) {
+  const visibleWidth = Math.min(width, height * viewportRatio);
+  return {width: visibleWidth, height: visibleWidth / viewportRatio};
+}
+
+function scanRegion(width, height, viewportRatio, cropZoom, size) {
+  const visible = cameraCropSize(width, height, viewportRatio);
+  const cropWidth = Math.max(1, Math.floor(visible.width * size.width / cropZoom));
+  const cropHeight = Math.max(1, Math.floor(visible.height * size.height / cropZoom));
+  return {x: Math.floor((width - cropWidth) / 2), y: Math.floor((height - cropHeight) / 2),
+    width: cropWidth, height: cropHeight};
+}
+
+function refreshZoom(active) {
+  const requested = Number(zoomSlider.value);
+  const current = active.track.getSettings?.().zoom;
+  const hasCameraZoom = active.zoomRange && !active.zoomRejected;
+  const applied = Number.isFinite(current) && current > 0 ? current / active.baseZoom : 1;
+  active.cropZoom = Math.max(1, requested / applied);
+  video.style.setProperty('--crop-zoom', active.cropZoom.toFixed(4));
+  element('zoomValue').textContent = requested.toFixed(1).replace(/\.0$/, '') + '×';
+  element('zoomHelp').textContent = hasCameraZoom ?
+    (active.cropZoom > 1.03 ? 'Camera zoom with additional crop.' : 'Camera zoom available.') :
+    'Crop zoom. It enlarges the view using the pixels already captured.';
+}
+
+async function applyCameraZoom(active) {
+  if (session !== active || !active.track || !active.zoomRange || active.zoomRejected || active.zoomBusy) return;
+  active.zoomBusy = true;
+  const request = Number(zoomSlider.value);
+  const {min, max, step} = active.zoomRange;
+  const target = Math.min(max, Math.max(min, active.baseZoom * request));
+  const increment = Number.isFinite(step) && step > 0 ? step : 0;
+  // Round down to a supported step. The remaining magnification uses the crop.
+  const setting = increment ? Math.min(max, min + Math.floor((target - min) / increment + 1e-7) * increment) : target;
+  try {
+    const actual = active.track.getSettings?.().zoom;
+    if (!Number.isFinite(actual) || Math.abs(actual - setting) > 0.01) {
+      const {advanced = [], ...capture} = active.captureConstraints;
+      await active.track.applyConstraints({...capture, advanced: [...advanced, {zoom: setting}]});
+      const updated = active.track.getSettings?.().zoom;
+      if (!Number.isFinite(updated) || Math.abs(updated - setting) > Math.max(0.04, increment / 2)) active.zoomRejected = true;
+    }
+  } catch {
+    active.zoomRejected = true;
+  } finally {
+    active.zoomBusy = false;
+    if (session === active) {
+      refreshZoom(active);
+      if (Number(zoomSlider.value) !== request && !active.zoomRejected) queueZoom(active);
+    }
+  }
+}
+
+function queueZoom(active) {
+  refreshZoom(active);
+  clearTimeout(active.zoomTimer);
+  active.zoomTimer = setTimeout(() => applyCameraZoom(active), 80);
+}
+
+function decodeFrame(source, region, thorough) {
+  const width = Math.min(1920, region.width);
+  const height = Math.min(120, region.height);
+  if (width < 96 || height < 4) return '';
+  if (scanCanvas.width !== width) scanCanvas.width = width;
+  if (scanCanvas.height !== height) scanCanvas.height = height;
+  scanContext.drawImage(source, region.x, region.y, region.width, region.height, 0, 0, width, height);
+  const rgba = scanContext.getImageData(0, 0, width, height).data;
+  const gray = new Uint8ClampedArray(width * height);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+    gray[i] = (rgba[p] + 2 * rgba[p + 1] + rgba[p + 2]) >> 2;
+  }
+  const zxing = window.ZXing;
+  const image = new zxing.BinaryBitmap(new zxing.GlobalHistogramBinarizer(
+    new zxing.RGBLuminanceSource(gray, width, height)));
+  decodeReader ||= new zxing.EAN13Reader();
+  const hints = thorough ? new Map([[zxing.DecodeHintType.TRY_HARDER, true]]) : undefined;
+  try {
+    return decodeReader.decode(image, hints).getText();
+  } catch (error) {
+    if (error instanceof zxing.NotFoundException || error instanceof zxing.ChecksumException ||
+        error instanceof zxing.FormatException) return '';
+    throw error;
+  }
+}
+
+function scanLoop(now, active) {
+  if (session !== active || !active.live || navigating) return;
+  if (video.readyState >= 2 && video.videoWidth && viewport.clientHeight && !active.zoomBusy &&
+      now - active.lastAttempt >= attemptInterval && video.currentTime !== active.lastVideoTime) {
+    active.lastAttempt = now;
+    active.lastVideoTime = video.currentTime;
+    const region = scanRegion(video.videoWidth, video.videoHeight, viewport.clientWidth / viewport.clientHeight,
+      active.cropZoom, frameSizes[frameSelect.value] || frameSizes.standard);
+    try {
+      const code = decodeFrame(video, region, ++active.attempts % 5 === 0);
+      if (isBookIsbn13(code)) {
+        openReview(code);
+        if (session !== active) return;
+      }
+    } catch (error) {
+      console.error(error);
+      closeCamera();
+      status('The scanner stopped unexpectedly. Tap Start Camera to try again, or enter the ISBN below.', 'error');
+      return;
+    }
+  }
+  active.frameRequest = requestAnimationFrame(time => scanLoop(time, active));
+}
+
+async function listCameras(active) {
+  try {
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'videoinput');
+    if (session !== active) return;
+    cameraSelect.replaceChildren(new Option('Automatic rear camera', ''));
+    for (const [index, device] of devices.entries()) {
+      if (!device.deviceId) continue;
+      const name = device.label || 'Camera ' + (index + 1);
+      cameraSelect.add(new Option(name, device.deviceId));
+    }
+    const current = active.track.getSettings?.().deviceId || active.deviceId;
+    cameraSelect.value = Array.from(cameraSelect.options).some(option => option.value === current) ? current : '';
+    element('cameraOptions').hidden = cameraSelect.options.length < 3;
+  } catch {
+    if (session === active) element('cameraOptions').hidden = true;
+  }
+}
+
+function cameraError(error) {
+  if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+    return 'Camera permission was blocked. Open this page directly in Safari and check its Camera setting.';
+  }
+  if (error.name === 'NotFoundError' || error.name === 'OverconstrainedError') {
+    return 'That camera is unavailable. Start Camera again to use the automatic rear camera.';
+  }
+  return 'Could not start the camera. Close other apps using it, then try again or enter the ISBN below.';
+}
+
+async function startCamera(deviceId = '') {
+  if (session || navigating) return;
+  if (!reviewUrl(getSaved(urlKey))) {
+    status('Save your Apps Script /exec link first.', 'error');
+    element('setupDetails').open = true;
+    return;
+  }
+  if (!window.ZXing?.EAN13Reader || !scanContext) {
+    status('The decoder did not load. Reload this page or enter the ISBN manually.', 'error');
     return;
   }
   if (!navigator.mediaDevices?.getUserMedia) {
-    setStatus('Camera unavailable. Open the HTTPS site in Safari or Chrome.','error');
+    status('This page needs camera access over HTTPS. Open the GitHub Pages site directly in Safari.', 'error');
     return;
   }
-  detected = false;
-  // EAN-13 is the book ISBN barcode; don't waste frames on EAN-8 or UPC-A.
-  if (!scanner) scanner = new Html5Qrcode('reader', {
-    formatsToSupport: [Html5QrcodeSupportedFormats.EAN_13],
-    useBarCodeDetectorIfSupported: true,
-    verbose: false
-  });
-  $('start').disabled = true;
-  setStatus('Starting rear camera…');
+  const active = {deviceId, live: false, lastAttempt: -Infinity, lastVideoTime: -1, attempts: 0, cropZoom: 1, baseZoom: 1};
+  session = active;
+  setControls();
+  status('Starting camera…');
+  const camera = deviceId ? {deviceId: {exact: deviceId}} : {facingMode: {ideal: 'environment'}};
+  const capture = {...camera, width: {ideal: 1920}, height: {ideal: 1080}, frameRate: {ideal: 30, max: 30}};
   try {
-    await scanner.start(
-      { facingMode: 'environment' },
-      {
-        fps: 15,
-        // The old 320x130 box was too restrictive for long, small ISBN bars.
-        // Maximize the useful capture area within the video frame.
-        qrbox: (w,h) => ({
-          width: Math.max(1, Math.min(480, Math.floor(w * 0.94))),
-          height: Math.max(1, Math.min(185, Math.floor(h * 0.60)))
-        }),
-        aspectRatio: 1.7778,
-        videoConstraints: {
-          facingMode: 'environment',
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      },
-      decoded => {
-        if (detected) return;
-        const code = String(decoded).replace(/[^0-9]/g,'');
-        // A valid checksum is mandatory; false detections won't navigate.
-        if (isbn13(code)) go(code);
-      },
-      () => {}
-    );
-    running = true;
-    $('stop').disabled = false;
-    setStatus('Camera live. Hold the main ISBN barcode steady inside the wide frame.');
-  } catch (err) {
-    $('start').disabled = false;
-    setStatus('Camera could not start: '+String(err)+'\nCheck camera permission, browser and HTTPS.','error');
+    const stream = await navigator.mediaDevices.getUserMedia({audio: false, video: capture});
+    if (session !== active) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    active.stream = stream;
+    active.track = stream.getVideoTracks()[0];
+    if (!active.track) throw new Error('No video track');
+    active.captureConstraints = {...capture, ...active.track.getConstraints?.()};
+    active.track.addEventListener('ended', () => {
+      if (session !== active) return;
+      closeCamera();
+      status('The camera feed ended. Tap Start Camera to reconnect.', 'error');
+    });
+    video.srcObject = stream;
+    // Reveal the inline video before play() for browsers that pause hidden video.
+    viewport.hidden = false;
+    await video.play();
+    if (session !== active) return;
+    active.live = true;
+    let range;
+    try { range = active.track.getCapabilities?.().zoom; } catch {}
+    const currentZoom = active.track.getSettings?.().zoom;
+    if (Number.isFinite(range?.min) && Number.isFinite(range.max) && range.max > range.min &&
+        Number.isFinite(currentZoom) && currentZoom > 0) {
+      active.zoomRange = range;
+      active.baseZoom = currentZoom;
+    }
+    zoomSlider.value = '1';
+    element('cameraOptions').hidden = true;
+    setControls();
+    refreshZoom(active);
+    setFrame();
+    updateResolution();
+    status('Camera live. Center the ISBN inside the frame.');
+    listCameras(active);
+    active.frameRequest = requestAnimationFrame(time => scanLoop(time, active));
+  } catch (error) {
+    if (session !== active) return;
+    closeCamera();
+    status(cameraError(error), 'error');
   }
 }
-$('start').addEventListener('click',start);$('stop').addEventListener('click',async()=>{await stop();setStatus('Camera stopped.')});
-$('manual').addEventListener('click',()=>go($('isbn').value));$('isbn').addEventListener('keydown',e=>{if(e.key==='Enter')go($('isbn').value)});
-$('saveUrl').addEventListener('click',()=>{const u=$('appUrl').value.trim();if(!validUrl(u)){setStatus('Invalid Apps Script URL. Paste the /exec web app URL.','error');return}if(store(u)){setStatus('Private review link saved on this device. Tap Start Camera.','good');$('setupDetails').open=false}else setStatus('Browser storage is unavailable. Try a normal browser tab.','error')});
-$('appUrl').value=stored();if(validUrl(stored())){$('setupDetails').open=false;setStatus('Ready. Tap Start Camera and allow camera access.','good')}
-window.addEventListener('pagehide',()=>{if(scanner&&running)scanner.stop().catch(()=>{})});
+
+element('start').addEventListener('click', () => startCamera());
+element('stop').addEventListener('click', () => {
+  closeCamera();
+  status('Camera stopped.');
+});
+cameraSelect.addEventListener('change', () => {
+  const deviceId = cameraSelect.value;
+  closeCamera();
+  startCamera(deviceId);
+});
+frameSelect.addEventListener('change', () => {
+  setFrame();
+  remember(frameKey, frameSelect.value);
+});
+zoomSlider.addEventListener('input', () => {
+  if (session?.live) queueZoom(session);
+});
+video.addEventListener('resize', updateResolution);
+element('manual').addEventListener('click', () => openReview(element('isbn').value));
+element('isbn').addEventListener('keydown', event => {
+  if (event.key === 'Enter') openReview(element('isbn').value);
+});
+element('saveUrl').addEventListener('click', () => {
+  const url = reviewUrl(element('appUrl').value);
+  if (!url) {
+    status('Use the Apps Script web app link ending in /exec.', 'error');
+    return;
+  }
+  url.searchParams.delete('isbn');
+  url.hash = '';
+  if (remember(urlKey, url.href)) {
+    element('setupDetails').open = false;
+    status(session?.live ? 'Review link saved. Camera is live.' : 'Review link saved. Tap Start Camera.', 'good');
+  } else {
+    status('Browser storage is unavailable. Try the page in a regular Safari tab.', 'error');
+  }
+});
+
+function showReady() {
+  if (reviewUrl(getSaved(urlKey))) status('Ready. Tap Start Camera.');
+  else status('Save your review app link below, then tap Start Camera.');
+}
+
+element('appUrl').value = getSaved(urlKey);
+if (reviewUrl(getSaved(urlKey))) element('setupDetails').open = false;
+if (Object.prototype.hasOwnProperty.call(frameSizes, getSaved(frameKey))) frameSelect.value = getSaved(frameKey);
+setFrame();
+setControls();
+showReady();
+window.addEventListener('pagehide', closeCamera);
+window.addEventListener('pageshow', event => {
+  if (!event.persisted) return;
+  navigating = false;
+  closeCamera();
+  showReady();
+});
 </script>
 </body>
 </html>
